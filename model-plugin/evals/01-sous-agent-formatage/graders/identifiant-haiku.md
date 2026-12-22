@@ -3,4 +3,4 @@ type: regex
 match: contains
 weight: 1
 ---
-claude-haiku-4-5
+claude-haiku-5-5
