@@ -12,8 +12,8 @@ Endpoints use the `{owner}` / `{repo}` placeholders, filled in from
 
 Reading uses `gh` when it is installed and authenticated (the user's own
 credentials), the token otherwise. Writing is a separate decision made by the
-caller: `api(..., transport="token")` forces the token, which is how a routine
-posts as `claude[bot]` rather than as a person.
+caller: `api(..., transport="token", bearer=...)` forces a given token, which is how
+a routine posts as a bot (apptoken.py) rather than as a person.
 """
 import functools
 import json
@@ -68,10 +68,11 @@ def _fill(endpoint):
     return endpoint
 
 
-def api(endpoint, *, raw=False, diff=False, method="GET", data=None, transport="auto"):
+def api(endpoint, *, raw=False, diff=False, method="GET", data=None, transport="auto", bearer=None):
     """Call the API and return the decoded JSON, or the text with raw=True / diff=True.
 
     transport: "auto" (gh if usable, else token), "gh", or "token".
+    bearer: with the token transport, the token to use instead of the ambient one.
     """
     endpoint = _fill(endpoint)
     use_gh = transport == "gh" or (transport == "auto" and has_gh())
@@ -85,11 +86,12 @@ def api(endpoint, *, raw=False, diff=False, method="GET", data=None, transport="
             raise GitHubError(1, endpoint, r.stderr)
         text = r.stdout
     else:
-        if not token():
+        bearer = bearer or token()
+        if not bearer:
             raise GitHubError(0, endpoint, "ni gh authentifié, ni GITHUB_TOKEN / GH_TOKEN")
         url = endpoint if endpoint.startswith("http") else f"{API}/{endpoint.lstrip('/')}"
         req = urllib.request.Request(url, method=method, headers={
-            "Authorization": f"Bearer {token()}", "Accept": accept, "X-GitHub-Api-Version": "2022-11-28",
+            "Authorization": f"Bearer {bearer}", "Accept": accept, "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "pr-review-skill"})
         if data is not None:
             req.data = json.dumps(data).encode()

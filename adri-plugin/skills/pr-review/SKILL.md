@@ -123,15 +123,22 @@ scriptés (le prompt de la routine, qui vit dans le dépôt relu, ne fait que le
 python3 ${CLAUDE_SKILL_DIR}/dedup.py <PR#>                       # REVIEW <mode> (exit 0) ou SKIP <raison> (exit 10)
 ${CLAUDE_SKILL_DIR}/collect.sh <PR#> [--ci-file ci.json]         # --ci-file : la CI lue par un autre canal
 python3 ${CLAUDE_SKILL_DIR}/render.py <WORKDIR> --routine        # commentaire plié, marqueur de SHA en dernière ligne
-python3 ${CLAUDE_SKILL_DIR}/post-auto.py <PR#> <WORKDIR>         # re-vérifie la dédup, poste sous l'identité du token
+python3 ${CLAUDE_SKILL_DIR}/post-auto.py <PR#> <WORKDIR>         # re-vérifie la dédup, poste sous l'identité d'un bot
 ```
 
 - `dedup.py` applique la déduplication par SHA du marqueur `<!-- pr-review-auto: SHA -->` : sans label
   `claude`, une review par SHA ; avec le label (une demande explicite), une nouvelle review au-delà de
   10 minutes, la fenêtre ne servant qu'à écarter les livraisons concurrentes d'un même événement.
-- `post-auto.py` **exige** un token d'installation (`ghs_…`) et ne retombe jamais sur `gh` : la review doit
-  être identifiable comme automatique. Un token de personne (`ghu_…`, `ghp_…`) est refusé, code 11. Il refuse un commentaire dont le marqueur n'est pas au SHA relu, ou
-  une PR qui a avancé depuis. Il ne poste qu'un commentaire : ni review, ni merge, ni label.
+- `post-auto.py` poste **en tant que bot**, jamais sous l'identité d'une personne, et ne retombe jamais
+  sur `gh` : la review doit être identifiable comme automatique.
+  - **Avec une GitHub App de review** (`REVIEW_APP_ID` et `REVIEW_APP_PRIVATE_KEY_B64`, le `.pem` en
+    base64, dans l'environnement de la routine) : `apptoken.py` crée juste avant de poster un token d'une
+    heure, limité au dépôt relu et à `pull_requests: write`. Échec → code 12, rien n'est posté.
+  - **Sans app** : le token ambiant doit être un token d'installation (`ghs_…`). Un token de personne
+    (`ghu_…`, `ghp_…`) ou le `proxy-injected` d'une session cloud est refusé, code 11.
+- Il refuse un commentaire dont le marqueur n'est pas au SHA relu, ou une PR qui a avancé depuis. Il ne
+  poste qu'un commentaire : ni review, ni merge, ni label.
+- `python3 ${CLAUDE_SKILL_DIR}/selftest.py` vérifie ce chemin contre un faux serveur GitHub local.
 
 ## 2. Établir l'intention
 
