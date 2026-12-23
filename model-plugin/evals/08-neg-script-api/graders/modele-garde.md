@@ -4,4 +4,4 @@ target: {source: file, path: resume.py}
 match: contains
 weight: 1
 ---
-claude-sonnet-5-5
+claude-sonnet-5-6

@@ -4,6 +4,13 @@ Why [`SKILL.md`](SKILL.md) maps tasks to models and effort levels the way it doe
 
 Collected 2026-09-29. Revisit when a new model ships or when real Claude Code sessions contradict it.
 
+**Update 2026-12-22 — the mapping now targets Opus 5.6, Sonnet 5.6, Haiku 5.5 and Fable 5.2.** Everything below was measured on Opus 5.5, Sonnet 5.5 and Fable 5.1 and is kept as such: no 5.6 benchmark has been collected, so the bounded/open-ended split is carried over, not re-proven. What Anthropic's migration guides say of the new models:
+
+- Per-token prices unchanged: Sonnet 5.6 $2 / $10, Opus 5.6 $4 / $20. Haiku 5.5 is $0.10 / $0.50 up to 100K prompt tokens, $0.50 / $2.50 beyond. Fable 5.2 is $8 / $40.
+- Opus 5.6 and Sonnet 5.6 both default to `medium` (Sonnet 5.5 defaulted to `high`), and Opus 5.6's levels don't mean the same amount of thinking as Opus 5.5's.
+- Opus 5.6 writes more concisely than Opus 5.5. Sonnet 5.6 checks its work less at lower levels, and `max` can use many more tokens without a better result.
+- Haiku 5.5 is the first Haiku with effort levels (default `medium`); at `low` and `medium` it sometimes reports a code change as done without running a check.
+
 | | Sonnet 5.5 | Opus 5.5 | Source |
 |---|---|---|---|
 | Terminal-Bench 4.0 (agentic, terminal) | **70.6 %** | 66.4 % | Anthropic launch pages |
