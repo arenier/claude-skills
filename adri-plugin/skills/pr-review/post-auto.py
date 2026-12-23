@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Post the routine's review comment as the ambient token, after a last dedup check.
+"""Post the routine's review comment as a bot, after a last dedup check.
 
     python3 post-auto.py <PR#> <workdir>
 
-Only a routine uses this. It posts as `claude[bot]` (the installation token), never as a
-person: the review must be recognisable as automatic at a glance. So it REQUIRES
-GITHUB_TOKEN / GH_TOKEN and never falls back to `gh`, whose credentials are a person's.
+Only a routine uses this. It posts as a bot, never as a person: the review must be
+recognisable as automatic at a glance. The token is, in this order:
+  - the review app's own, minted here, when REVIEW_APP_ID and REVIEW_APP_PRIVATE_KEY_B64
+    are set (apptoken.py). If it cannot be minted nothing is posted, exit 12: falling back
+    to the ambient token would change who signs;
+  - else the ambient GITHUB_TOKEN / GH_TOKEN.
+It never falls back to `gh`, whose credentials are a person's.
 
 Before posting it re-runs dedup.py: another run may have commented while the review was
 being written. It refuses when:
@@ -13,8 +17,9 @@ being written. It refuses when:
   - the comment does not end with `<!-- pr-review-auto: SHA -->` at the SHA that was
     reviewed (pr.json), or the PR head has moved since (the review is stale).
 
-It also refuses a token that is not an installation token (`ghs_…`): a user-to-server
-(`ghu_…`) or personal token (`ghp_…`, `github_pat_…`) would sign the review as a person.
+It also refuses an ambient token that is not an installation token (`ghs_…`): a user-to-server
+(`ghu_…`) or personal token (`ghp_…`, `github_pat_…`) would sign the review as a person,
+and so would the `proxy-injected` placeholder of a cloud session.
 Exit code 11; `PR_REVIEW_ALLOW_USER_TOKEN=1` lifts it for a manual test.
 
 It posts one comment and nothing else: no review, no merge, no label.
@@ -26,6 +31,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from apptoken import AppTokenError, configured, mint  # noqa: E402
 from dedup import decide  # noqa: E402
 from ghapi import api, token  # noqa: E402
 
@@ -34,9 +40,9 @@ import json  # noqa: E402
 
 def main():
     number, workdir = sys.argv[1], Path(sys.argv[2])
-    if not token():
-        sys.exit("refus : GITHUB_TOKEN / GH_TOKEN absent. La review doit être postée sous l'identité du token ambiant (claude[bot]), jamais sous celle d'une personne.")
-    if not token().startswith("ghs_") and os.environ.get("PR_REVIEW_ALLOW_USER_TOKEN") != "1":
+    if not configured() and not token():
+        sys.exit("refus : ni app de review (REVIEW_APP_ID, REVIEW_APP_PRIVATE_KEY_B64), ni GITHUB_TOKEN / GH_TOKEN. La review doit être postée par un bot, jamais par une personne.")
+    if not configured() and not token().startswith("ghs_") and os.environ.get("PR_REVIEW_ALLOW_USER_TOKEN") != "1":
         print("refus : le token ambiant n'est pas un token d'installation (ghs_…) : la review serait signée par une personne. "
               "Rien n'est posté, et aucun autre canal d'écriture n'est à tenter.", file=sys.stderr)
         sys.exit(11)
@@ -54,7 +60,12 @@ def main():
         print(f"SKIP {result['reason']} : rien n'est posté.")
         sys.exit(10)
 
-    posted = api(f"repos/{{owner}}/{{repo}}/issues/{number}/comments", method="POST", data={"body": body}, transport="token")
+    try:
+        bearer = mint() if configured() else token()
+    except AppTokenError as e:
+        print(f"refus : pas de token pour l'app de review ({e}). Rien n'est posté, et aucun autre canal d'écriture n'est à tenter.", file=sys.stderr)
+        sys.exit(12)
+    posted = api(f"repos/{{owner}}/{{repo}}/issues/{number}/comments", method="POST", data={"body": body}, transport="token", bearer=bearer)
     login = posted["user"]["login"]
     print(f"auteur={login}")
     if not login.endswith("[bot]"):
