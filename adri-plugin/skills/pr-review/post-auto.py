@@ -20,7 +20,8 @@ being written. It refuses when:
 It also refuses an ambient token that is not an installation token (`ghs_…`): a user-to-server
 (`ghu_…`) or personal token (`ghp_…`, `github_pat_…`) would sign the review as a person,
 and so would the `proxy-injected` placeholder of a cloud session.
-Exit code 11; `PR_REVIEW_ALLOW_USER_TOKEN=1` lifts it for a manual test.
+Exit code 11; `PR_REVIEW_ALLOW_USER_TOKEN=1` lifts it, for a manual test or when the owner of the
+routine accepts to sign the review: it is theirs to set, never the run's.
 
 It posts one comment and nothing else: no review, no merge, no label.
 """

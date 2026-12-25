@@ -117,7 +117,9 @@ jumeaux par bon sens).
 ### Dans une routine cloud
 
 Une routine n'a pas `gh` et relit sans humain. Les mêmes scripts y tournent, avec trois ajouts, tous
-scriptés (le prompt de la routine, qui vit dans le dépôt relu, ne fait que les enchaîner) :
+scriptés. C'est l'agent [`pr-review`](../../agents/pr-review.md) qui les enchaîne et dit ce qui change
+sans humain ; l'amorçage de la routine, qui vit dans le dépôt relu, le fait lire et donne l'autorisation
+de poster :
 
 ```bash
 python3 ${CLAUDE_SKILL_DIR}/dedup.py <PR#>                       # REVIEW <mode> (exit 0) ou SKIP <raison> (exit 10)
@@ -135,7 +137,8 @@ python3 ${CLAUDE_SKILL_DIR}/post-auto.py <PR#> <WORKDIR>         # re-vérifie l
     base64, dans l'environnement de la routine) : `apptoken.py` crée juste avant de poster un token d'une
     heure, limité au dépôt relu et à `pull_requests: write`. Échec → code 12, rien n'est posté.
   - **Sans app** : le token ambiant doit être un token d'installation (`ghs_…`). Un token de personne
-    (`ghu_…`, `ghp_…`) ou le `proxy-injected` d'une session cloud est refusé, code 11.
+    (`ghu_…`, `ghp_…`) ou le `proxy-injected` d'une session cloud est refusé, code 11, sauf si le
+    propriétaire de la routine l'a accepté en posant `PR_REVIEW_ALLOW_USER_TOKEN=1` dans l'environnement.
 - Il refuse un commentaire dont le marqueur n'est pas au SHA relu, ou une PR qui a avancé depuis. Il ne
   poste qu'un commentaire : ni review, ni merge, ni label.
 - `python3 ${CLAUDE_SKILL_DIR}/selftest.py` vérifie ce chemin contre un faux serveur GitHub local.

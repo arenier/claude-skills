@@ -80,8 +80,11 @@ courante contre la branche par défaut. Un dépôt qui veut qu'une convention so
 l'écrit dans ses règles. `pr-review-triage` et
 `create-pr` restent écrits pour [pick-a-book](https://github.com/arenier/pick-a-book).
 
-Une routine cloud peut l'appliquer à chaque PR : le prompt de la routine reste dans le dépôt
-relu, qui lit ce skill sur la `main` d'`arenier/claude-skills`.
+Une routine cloud peut l'appliquer sans humain dans la boucle : c'est l'agent
+[`pr-review`](adri-plugin/agents/pr-review.md), qui va de la déduplication au commentaire posté. Le dépôt
+relu ne garde que l'amorçage de sa routine : il fait lire cet agent sur la `main`
+d'`arenier/claude-skills` et donne l'autorisation de poster. Sans cette autorisation, l'agent rejoue une
+PR et n'écrit rien : c'est ainsi qu'on l'essaie en local.
 
 | Skill | Rôle |
 |---|---|
