@@ -50,7 +50,7 @@ def main():
     body = (workdir / "comment.md").read_text()
     reviewed = json.loads((workdir / "pr.json").read_text())["headRefOid"]
     last = [line for line in body.splitlines() if line.strip()][-1]
-    m = re.fullmatch(r"<!-- pr-review-auto: ([0-9a-f]{7,40}) -->", last.strip())
+    m = re.fullmatch(r"<!-- pr-review-auto: ([0-9a-f]{7,64}) -->", last.strip())
     if not m or m.group(1) != reviewed:
         sys.exit(f"refus : le commentaire doit finir par `<!-- pr-review-auto: {reviewed} -->` (render.py --routine).")
 

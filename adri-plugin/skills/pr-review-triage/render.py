@@ -23,7 +23,7 @@ STATUS = {
     "rejected": ("⛔ Écarté", "la raison, en une ligne"),
     "decide": ("🙋 À trancher", "la question posée"),
 }
-SHA = re.compile(r"^[0-9a-f]{7,40}$")
+SHA = re.compile(r"^[0-9a-f]{7,64}$")
 
 
 def validate(triage):

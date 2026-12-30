@@ -15,11 +15,13 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SHA = "a" * 40
+SHA256 = "a" * 64  # the commit names of a repository created with --object-format=sha256
 MINTED = "ghs_minted"
 
 
@@ -45,9 +47,9 @@ class FakeGitHub(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         self.server.calls.append((self.command, path, bearer, data))
         if path == "/repos/o/r/pulls/7":
-            return self.answer(200, {"head": {"sha": SHA}, "state": "open", "labels": [{"name": "claude"}]})
+            return self.answer(200, {"head": {"sha": self.server.sha}, "state": "open", "labels": [{"name": "claude"}]})
         if path == "/repos/o/r/issues/7/comments" and self.command == "GET":
-            return self.answer(200, [])
+            return self.answer(200, self.server.posted)
         if path == "/repos/o/r/issues/7/comments":
             login = "review-app[bot]" if bearer == MINTED else "ambient[bot]"
             return self.answer(201, {"user": {"login": login}, "html_url": "http://comment"})
@@ -63,6 +65,8 @@ class FakeGitHub(BaseHTTPRequestHandler):
 
 
 class PostAuto(unittest.TestCase):
+    sha = SHA
+
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.TemporaryDirectory()
@@ -71,8 +75,8 @@ class PostAuto(unittest.TestCase):
         subprocess.run(["openssl", "genrsa", "-out", cls.key, "2048"], check=True, capture_output=True)
         subprocess.run(["openssl", "rsa", "-in", cls.key, "-pubout", "-out", cls.public], check=True, capture_output=True)
         cls.key_b64 = base64.b64encode(cls.key.read_bytes()).decode()
-        (root / "comment.md").write_text(f"**Review**\n\n<!-- pr-review-auto: {SHA} -->\n")
-        (root / "pr.json").write_text(json.dumps({"headRefOid": SHA}))
+        (root / "comment.md").write_text(f"**Review**\n\n<!-- pr-review-auto: {cls.sha} -->\n")
+        (root / "pr.json").write_text(json.dumps({"headRefOid": cls.sha}))
 
     @classmethod
     def tearDownClass(cls):
@@ -81,6 +85,7 @@ class PostAuto(unittest.TestCase):
     def setUp(self):
         self.server = HTTPServer(("127.0.0.1", 0), FakeGitHub)
         self.server.calls, self.server.refuse_mint = [], False
+        self.server.sha, self.server.posted = self.sha, []
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -151,6 +156,17 @@ class PostAuto(unittest.TestCase):
         r = self.post(GITHUB_TOKEN="ghs_ambient")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual([c[2] for c in self.comments()], ["ghs_ambient"])
+
+    def test_a_review_already_posted_at_this_commit_is_not_posted_twice(self):
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.server.posted = [{"created_at": now, "body": f"<!-- pr-review-auto: {self.sha} -->"}]
+        r = self.post(GITHUB_TOKEN="ghs_ambient")
+        self.assertEqual(r.returncode, 10, r.stdout + r.stderr)
+        self.assertEqual(self.comments(), [])
+
+
+class PostAutoOnASha256Repository(PostAuto):
+    sha = SHA256
 
 
 if __name__ == "__main__":

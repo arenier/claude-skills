@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 TRIAGE_MARKER = "<!-- pr-review-triage -->"
-AUTO_MARKER = re.compile(r"<!-- pr-review-auto: ([0-9a-f]{7,40}) -->")
+AUTO_MARKER = re.compile(r"<!-- pr-review-auto: ([0-9a-f]{7,64}) -->")
 
 
 def jsonl(path):
