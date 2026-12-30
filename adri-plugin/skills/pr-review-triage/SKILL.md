@@ -202,6 +202,7 @@ ${CLAUDE_SKILL_DIR}/reply.sh <PR#> [WORKDIR]        # crée ou met à jour le co
 se charge de la forme : tableau récapitulatif visible, un `<details>` par point ouvert seulement en
 🔴/🟠, la liste « ce qui reste ouvert » tirée des 📌, ⛔ et 🙋. Il rappelle les points `decide` à faire
 trancher avant d'appliquer quoi que ce soit.
+`python3 ${CLAUDE_SKILL_DIR}/selftest.py` vérifie qu'un sha est reconnu, en SHA-1 comme en SHA-256.
 
 ## 7. Appliquer les correctifs retenus
 

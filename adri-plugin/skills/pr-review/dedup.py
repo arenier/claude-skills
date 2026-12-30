@@ -29,7 +29,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ghapi import api, paginate  # noqa: E402
 
-MARKER = re.compile(r"<!-- pr-review-auto: ([0-9a-f]{7,40}) -->")
+MARKER = re.compile(r"<!-- pr-review-auto: ([0-9a-f]{7,64}) -->")
 WINDOW = timedelta(minutes=10)
 
 
