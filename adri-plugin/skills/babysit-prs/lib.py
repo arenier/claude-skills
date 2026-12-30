@@ -72,12 +72,23 @@ def gh(args, stdin=None):
 
 
 def api(endpoint):
-    return json.loads(gh(["api", f"repos/{repo()}/{endpoint}"]))
+    return json.loads(gh(["api", f"repos/{repo()}/{endpoint}".rstrip("/")]))
 
 
 def pages(endpoint):
-    out = json.loads(gh(["api", "--paginate", "--slurp", f"repos/{repo()}/{endpoint}"]))
-    return [item for page in out for item in page]
+    """Every item of a list. Page by page: behind a proxy, `gh api --paginate` can stop after the first."""
+    out, page = [], 1
+    while True:
+        items = api(f"{endpoint}{'&' if '?' in endpoint else '?'}per_page=100&page={page}")
+        out += items
+        if len(items) < 100:
+            return out
+        page += 1
+
+
+def send(method, endpoint, **fields):
+    """Write through the REST API: `gh pr` needs GraphQL, which a cloud session refuses."""
+    return gh(["api", "-X", method, f"repos/{repo()}/{endpoint}", *(a for k, v in fields.items() for a in ("-f", f"{k}={v}"))])
 
 
 # ---- state ---------------------------------------------------------------------------------------

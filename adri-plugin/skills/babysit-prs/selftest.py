@@ -5,6 +5,7 @@
 
 Touches neither the network nor the user's state: GitHub is a stand-in, the state a temporary folder.
 """
+import json
 import os
 import re
 import subprocess
@@ -22,6 +23,7 @@ import act  # noqa: E402
 import evaluate as ev  # noqa: E402
 import lib  # noqa: E402
 import merge  # noqa: E402
+import rest  # noqa: E402
 import state as st  # noqa: E402
 import triaged  # noqa: E402
 import unread  # noqa: E402
@@ -370,7 +372,7 @@ class WithState(unittest.TestCase):
 class Merge(WithState):
     def test_merges_only_on_the_word_of_evaluate_and_on_its_head(self):
         lib.save(1, {"go_at": ago(days=1)})
-        with self.gh('{"state":"MERGED","mergeCommit":{"oid":"%s"}}' % P1):
+        with self.gh('{"state":"closed","merged":true,"merge_commit_sha":"%s"}' % P1):
             with mock.patch.object(merge, "evaluate", return_value=self.verdict("wait", comments=[review()])):
                 self.assertEqual(merge.merge(1)[0], 3)
             with mock.patch.object(merge, "evaluate", return_value=self.verdict("merge", pr=pull(permission="READ"), comments=CLEAN)):
@@ -378,11 +380,11 @@ class Merge(WithState):
             self.assertEqual(self.calls, [])
             with mock.patch.object(merge, "evaluate", return_value=self.verdict("merge", comments=CLEAN)):
                 self.assertEqual(merge.merge(1)[0], 0)
-        self.assertEqual(self.calls[0], ["pr", "merge", "1", "-R", "o/r", "--squash", "--match-head-commit", H, "--subject", "feat: x (#1)"])
+        self.assertEqual(self.calls[0], ["api", "-X", "PUT", "repos/o/r/pulls/1/merge", "-f", "merge_method=squash", "-f", f"sha={H}", "-f", "commit_title=feat: x (#1)"])
         self.assertEqual(lib.load(1)["done"]["commit"], P1)
 
     def test_a_queued_merge_is_not_called_merged(self):
-        with self.gh('{"state":"OPEN","mergeCommit":null}'), mock.patch.object(merge, "evaluate", return_value=self.verdict("merge", comments=CLEAN)):
+        with self.gh('{"state":"open","merged":false,"merge_commit_sha":"%s"}' % P1), mock.patch.object(merge, "evaluate", return_value=self.verdict("merge", comments=CLEAN)):
             self.assertEqual(merge.merge(1)[0], 1)
         self.assertNotIn("done", lib.load(1))
 
@@ -400,10 +402,11 @@ class Act(WithState):
 
     def test_a_label_already_there_is_put_back_and_the_request_recorded(self):
         lib.save(1, {"go_at": ago(days=1)})
-        data = {"label": "claude", "attempt": 2, "present": True, "rereview": True}
+        data = {"label": "a relire", "attempt": 2, "present": True, "rereview": True}
         with self.gh(), mock.patch.object(act, "evaluate", return_value=self.verdict("request-review", data)):
             self.assertEqual(act.apply(1)[0], 0)
-        self.assertEqual([c[-2] for c in self.calls], ["--remove-label", "--add-label"])
+        self.assertEqual(self.calls, [["api", "-X", "DELETE", "repos/o/r/issues/1/labels/a%20relire"],
+                                      ["api", "-X", "POST", "repos/o/r/issues/1/labels", "-f", "labels[]=a relire"]])
         s = lib.load(1)
         self.assertEqual((s["request_attempts"], s["rereviews"]), (2, 1))
 
@@ -415,7 +418,20 @@ class Act(WithState):
                 self.assertEqual(act.rerun_failed(1)[0], 3)
             with mock.patch.object(act, "evaluate", return_value=self.verdict("ci-red", {"failed": failed, "over": True})):
                 self.assertEqual((act.rerun_failed(1)[0], act.rerun_failed(1)[0]), (0, 3))
-        self.assertEqual(self.calls, [["run", "rerun", "7", "-R", "o/r", "--failed"]])
+        self.assertEqual(self.calls, [["api", "-X", "POST", "repos/o/r/actions/runs/7/rerun-failed-jobs"]])
+
+    def test_the_other_actions_name_what_they_change(self):
+        lib.save(1, {"go_at": ago(days=1)})
+        cancelled = pull(checks=[check(conclusion="CANCELLED")])
+        cases = [("ci-dispatch", {"workflow": "ci.yml", "ref": "feat/x"}, ["POST", "repos/o/r/actions/workflows/ci.yml/dispatches", "-f", "ref=feat/x"]),
+                 ("ci-rerun", {}, ["POST", "repos/o/r/actions/runs/7/rerun"]),
+                 ("retarget", {"base": "main"}, ["PATCH", "repos/o/r/pulls/1", "-f", "base=main"]),
+                 ("update-branch", {}, ["PUT", "repos/o/r/pulls/1/update-branch", "-f", f"expected_head_sha={H}"])]
+        for name, data, wanted in cases:
+            self.calls = []
+            with self.subTest(name), self.gh(), mock.patch.object(act, "evaluate", return_value=self.verdict(name, data, pr=cancelled)):
+                self.assertEqual(act.apply(1)[0], 0)
+                self.assertEqual(self.calls, [["api", "-X", *wanted]])
 
 
 class State(WithState):
@@ -569,7 +585,80 @@ class Watch(WithState):
         self.assertIn("remplacé", self.wait(replaced)[1])
 
 
+class WithoutGraphql(WithState):
+    """GitHub as a Claude Code cloud session serves it: no GraphQL, the REST API and a route for the threads."""
+
+    def setUp(self):
+        super().setUp()
+        for cached in (rest.viewer, rest.repository):
+            cached.cache_clear()
+            self.addCleanup(cached.cache_clear)
+        self.pr = {"number": 1, "title": "feat: x", "state": "open", "draft": False, "merged_at": None, "merge_commit_sha": P1,
+                   "mergeable": True, "mergeable_state": "clean", "user": {"login": "me"}, "labels": [{"name": "Claude"}], "review_comments": 0,
+                   "base": {"ref": "main", "repo": {"full_name": "o/r"}}, "head": {"ref": "feat/x", "sha": H, "repo": {"full_name": "o/r"}}}
+        self.runs = [{"id": 70, "name": "check", "status": "completed", "conclusion": "success", "check_suite": {"id": 9}}]
+        self.statuses, self.comments, self.reviews, self.inline, self.threads = [], [], [], [], []
+
+    def answer(self, args, stdin=None):
+        if args[1] == "graphql":
+            raise lib.GhError("gh: GitHub GraphQL is not available from Claude Code sessions; use the REST API (HTTP 403)")
+        path = args[-1].split("?")[0].removeprefix("repos/o/r").strip("/")
+        found = {"user": {"login": "me"}, "": {"default_branch": "main", "permissions": {"admin": False, "push": True, "pull": True}}, "pulls/1": self.pr,
+                 "issues/1/comments": self.comments, "pulls/1/reviews": self.reviews, "pulls/1/comments": self.inline, "pulls/1/ccr/review_threads": self.threads,
+                 f"commits/{H}/check-runs": {"total_count": len(self.runs), "check_runs": self.runs}, f"commits/{H}/status": {"statuses": self.statuses},
+                 "actions/runs": {"workflow_runs": [{"id": 7, "check_suite_id": 9, "name": "CI", "path": ".github/workflows/ci.yml"}]}}
+        return json.dumps(found[path])
+
+    def header(self):
+        with mock.patch.object(lib, "gh", self.answer):
+            return ev.header(1)
+
+    def test_a_clean_pr_reads_the_same_and_merges(self):
+        pr = self.header()
+        wanted = pull(permission="WRITE", labels={"nodes": [{"name": "Claude"}]}, mergedAt=None)
+        self.assertEqual({k: pr[k] for k in wanted}, wanted)
+        self.assertEqual(ev.decide(facts(pr=pr, comments=CLEAN))[0], "merge")
+
+    def test_what_holds_a_merge_is_seen(self):
+        for change, wanted in [({"mergeable": False, "mergeable_state": "dirty"}, "conflict"), ({"mergeable_state": "behind"}, "update-branch"),
+                               ({"draft": True}, "wait"), ({"mergeable": None, "mergeable_state": "unknown"}, "wait"),
+                               ({"state": "closed", "merged_at": ago(hours=1)}, "done")]:
+            with self.subTest(change):
+                before, self.pr = self.pr, {**self.pr, **change}
+                self.assertEqual(ev.decide(facts(pr=self.header(), comments=CLEAN))[0], wanted)
+                self.pr = before
+
+    def test_checks_and_statuses_both_count(self):
+        self.statuses = [{"context": "deploy", "state": "failure"}]
+        pr = self.header()
+        self.assertEqual((lib.checks_state(pr["checks"]), [c["name"] for c in lib.failed_checks(pr["checks"])]), ("failed", ["deploy"]))
+        self.statuses, self.runs[0] = [], {**self.runs[0], "status": "in_progress", "conclusion": None}
+        self.assertEqual(lib.checks_state(self.header()["checks"]), "running")
+
+    def test_an_open_thread_holds_the_merge_with_its_last_author(self):
+        self.pr["review_comments"] = 3
+        self.inline = [{"id": i, "in_reply_to_id": r, "author_association": who, "user": {"login": "x", "type": "User"}} for i, r, who in ((1, None, "OWNER"), (2, 1, "NONE"), (3, None, "OWNER"))]
+        self.threads = [{"resolved": False, "path": "a.py", "comment_ids": [1, 2]}, {"resolved": True, "path": "b.py", "comment_ids": [3]}]
+        read = facts(pr=self.header(), comments=CLEAN)["read"]
+        self.assertEqual((read["threads"], read["strangers"], read["threads_cut"]), (["1:2"], ["1:2"], False))
+        self.threads.pop()
+        self.assertTrue(facts(pr=self.header(), comments=CLEAN)["read"]["threads_cut"], "a thread the route did not return")
+
+    def test_a_merge_from_a_fork_is_told(self):
+        self.pr["head"]["repo"] = None
+        self.assertTrue(self.header()["isCrossRepository"])
+
+    def test_another_refusal_is_not_hidden(self):
+        with mock.patch.object(lib, "gh", side_effect=lib.GhError("gh: Bad credentials (HTTP 401)")), self.assertRaises(lib.GhError):
+            ev.header(1)
+
+
 class Library(WithState):
+    def test_a_list_is_read_to_its_last_page(self):
+        served = {1: list(range(100)), 2: list(range(100, 130))}
+        with mock.patch.object(lib, "gh", lambda args: json.dumps(served[int(args[-1].rsplit("=", 1)[1])])):
+            self.assertEqual(len(lib.pages("issues/1/comments")), 130)
+
     def test_profile(self):
         keys, notes = lib.parse_profile("---\nci_workflow: ci.yml\nreview_label: 'Claude'\n---\n## Worktree\nyarn\n")
         self.assertEqual((keys, notes), ({"ci_workflow": "ci.yml", "review_label": "Claude"}, "## Worktree\nyarn"))

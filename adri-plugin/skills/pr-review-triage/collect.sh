@@ -14,7 +14,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PR="${1:-}"
 
-if ! gh auth status >/dev/null 2>&1; then
+if ! gh api user >/dev/null 2>&1; then
   echo "\`gh\` non authentifié. Lance \`gh auth login\` puis relance." >&2
   exit 1
 fi
@@ -29,12 +29,16 @@ fi
 WORKDIR="${PR_TRIAGE_DIR:-${TMPDIR:-/tmp}/pr-review-triage-${PR}}"
 mkdir -p "$WORKDIR"
 
-gh pr view "$PR" --json number,title,url,state,isDraft,reviewDecision,headRefName,headRefOid,commits \
-  > "$WORKDIR/pr.json"
-gh api "repos/{owner}/{repo}/issues/${PR}/comments" --paginate --jq '.[] | @json' > "$WORKDIR/comments.jsonl"
-gh api "repos/{owner}/{repo}/pulls/${PR}/reviews" --paginate --jq '.[] | @json' > "$WORKDIR/reviews.jsonl"
-gh api "repos/{owner}/{repo}/pulls/${PR}/comments" --paginate --jq '.[] | @json' > "$WORKDIR/inline.jsonl"
-gh pr checks "$PR" > "$WORKDIR/checks.txt" 2>&1 || true
+if gh pr view "$PR" --json number,title,url,state,isDraft,reviewDecision,headRefName,headRefOid,commits \
+  > "$WORKDIR/pr.json" 2>/dev/null; then
+  gh pr checks "$PR" > "$WORKDIR/checks.txt" 2>&1 || true
+else
+  # A cloud session refuses GraphQL, which `gh pr` needs: the same facts through REST.
+  python3 "$HERE/pull.py" "$PR" "$WORKDIR"
+fi
+gh api "repos/{owner}/{repo}/issues/${PR}/comments?per_page=100" --paginate --jq '.[] | @json' > "$WORKDIR/comments.jsonl"
+gh api "repos/{owner}/{repo}/pulls/${PR}/reviews?per_page=100" --paginate --jq '.[] | @json' > "$WORKDIR/reviews.jsonl"
+gh api "repos/{owner}/{repo}/pulls/${PR}/comments?per_page=100" --paginate --jq '.[] | @json' > "$WORKDIR/inline.jsonl"
 
 {
   echo "login=$(gh api user --jq .login)"
