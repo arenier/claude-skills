@@ -72,8 +72,7 @@ qu'une fois mergée.
 
 ### Plugin `adri-plugin`
 
-Trois skills qui couvrent la vie d'une PR, de l'ouverture à la réponse aux
-retours. `pr-review` est **agnostique du dépôt** : il n'a aucun critère propre, il découvre les règles
+Quatre skills qui couvrent la vie d'une PR, de l'ouverture au merge. `pr-review` est **agnostique du dépôt** : il n'a aucun critère propre, il découvre les règles
 que le dépôt relu a écrites (`.claude/rules/**`, `.github/instructions/**`, et les docs que son
 `CLAUDE.md` désigne), lues sur la branche de base, et y route le diff. Il relit une PR, ou la branche
 courante contre la branche par défaut. Un dépôt qui veut qu'une convention soit appliquée en review
@@ -91,6 +90,11 @@ PR et n'écrit rien : c'est ainsi qu'on l'essaie en local.
 | `create-pr` | Ouvre une PR décrite — branche, commits, push, puis corps orienté relecture (contexte, modifications, tests, ADR, points d'attention). Scripts : relevé d'état, lint et tests, validation du titre et du corps avant ouverture. |
 | `pr-review` | Relit une PR ou la branche courante en la confrontant aux règles écrites du dépôt ; produit une fiche de review et un commentaire prêt à coller. Consultatif : ne merge ni ne pousse. Scripts : découverte des règles du dépôt, collecte des fichiers en version PR, routage du diff vers les règles, `grep` hors-diff, calcul du verdict et mise en forme. |
 | `pr-review-triage` | Traite une review déjà postée : vérifie chaque point contre le code, attribue un double verdict, applique les correctifs retenus avec test de non-régression, répond en commentaire. Scripts : collecte des retours avec leur péremption, mise en forme et mise à jour de la réponse, réécriture de message de commit. |
+| `babysit-prs` | Emmène les PR qu'on lui nomme jusqu'au merge : CI, review, triage, conflits, PR empilées, puis squash. **Le seul skill qui merge**, après un go et seulement ces PR ; `no-merge` fait tout le reste. Scripts : choix de l'action de chaque PR, gestes mécaniques, merge sur une tête revérifiée, mesure du code non relu, clôture d'un triage, veille de GitHub sans le modèle. |
+
+`babysit-prs` lit un profil facultatif dans le dépôt des PR, `.claude/babysit-prs.md` (workflow de CI,
+label de review), et garde son état dans `~/.claude/babysit-prs/`. Chaque merge passe par `merge.py` :
+sans règle de permission pour ce script, Claude Code demande confirmation à chaque fois.
 
 Les scripts communs (validation Conventional Commits, commit sur chemins
 explicites, commentaire mis à jour par marqueur) sont dans
