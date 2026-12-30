@@ -5,7 +5,7 @@
 
 The only place of the skill that merges. evaluate.py must answer `merge` on a fresh read: go given,
 not `no-merge`, base is the default branch, every check green, reviewed, triaged, no open thread. GitHub then refuses
-the merge if the head moved since (--match-head-commit). The commit takes the PR's title. The branch
+the merge if the head moved since (`sha`). The commit takes the PR's title. The branch
 is left to the repo's own setting: deleting it here could close a PR stacked on it.
 
 Exit: 0 merged · 1 GitHub refused or could not be read · 2 usage · 3 a condition does not hold.
@@ -33,11 +33,11 @@ def merge(number):
     if pr["permission"] not in CAN_MERGE:
         return 3, {"merged": False, "why": f"le compte {pr['viewer']} ne peut pas merger ici : state.py account <compte>"}
     head = pr["headRefOid"]
-    lib.gh(["pr", "merge", str(number), "-R", lib.repo(), "--squash", "--match-head-commit", head, "--subject", f"{pr['title']} (#{number})"])
-    after = json.loads(lib.gh(["pr", "view", str(number), "-R", lib.repo(), "--json", "state,mergeCommit"]))
-    if after["state"] != "MERGED":
+    lib.send("PUT", f"pulls/{number}/merge", merge_method="squash", sha=head, commit_title=f"{pr['title']} (#{number})")
+    after = lib.api(f"pulls/{number}")
+    if not after["merged"]:
         return 1, {"merged": False, "why": f"demande acceptée mais PR à l'état {after['state']} (file de merge ?) : relire au prochain passage"}
-    commit = (after.get("mergeCommit") or {}).get("oid")
+    commit = after["merge_commit_sha"]
     lib.save(number, {**lib.load(number), "done": {"state": "MERGED", "commit": commit}})
     return 0, {"merged": True, "head": head, "commit": commit}
 

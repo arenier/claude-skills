@@ -26,7 +26,7 @@ fi
 
 ME="$(gh api user --jq .login)"
 
-EXISTING="$(gh api "repos/{owner}/{repo}/issues/${PR}/comments" --paginate \
+EXISTING="$(gh api "repos/{owner}/{repo}/issues/${PR}/comments?per_page=100" --paginate \
   --jq ".[] | select(.user.login == \"${ME}\" and (.body | startswith(\"${MARKER}\"))) | .id" \
   | tail -n1)"
 

@@ -274,6 +274,17 @@ Comment créer un worktree, où trouver le contexte d'une PR, quels services un 
 - `ci: none` : le dépôt n'a pas de CI, ne pas le demander à chaque PR.
 - Le texte sous l'en-tête revient dans `profile.notes`. Sans lui, lire le README et le `CLAUDE.md`.
 
+## Sans GraphQL
+
+Une session cloud de Claude Code refuse GraphQL, donc `gh pr`. Les scripts s'en passent d'eux-mêmes. Pour
+tes propres commandes et celles des sous-agents, à qui le dire :
+
+| Au lieu de | Utiliser |
+|---|---|
+| `gh pr list --author @me` | `gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100'` |
+| `gh pr comment <n> --body-file <f>` | `gh api -X POST repos/{owner}/{repo}/issues/<n>/comments -F body=@<f>` |
+| `gh pr edit <n> --body-file <f>` | `gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -F body=@<f>` |
+
 ## Vérifier le skill
 
 `python3 ${CLAUDE_SKILL_DIR}/selftest.py`, sans réseau. Il confronte aussi les formats de commentaires de

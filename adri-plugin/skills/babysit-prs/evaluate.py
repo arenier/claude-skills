@@ -17,6 +17,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lib  # noqa: E402
+import rest  # noqa: E402
 import unread  # noqa: E402
 from lib import GhError, iso, parse, same  # noqa: E402
 
@@ -50,7 +51,12 @@ BY = {
 
 def header(number):
     owner, name = lib.repo().split("/")
-    out = json.loads(lib.gh(["api", "graphql", "-f", f"query={QUERY}", "-f", f"o={owner}", "-f", f"r={name}", "-F", f"n={number}"]))
+    try:
+        out = json.loads(lib.gh(["api", "graphql", "-f", f"query={QUERY}", "-f", f"o={owner}", "-f", f"r={name}", "-F", f"n={number}"]))
+    except GhError as e:
+        if rest.REFUSED not in str(e):
+            raise
+        return rest.header(number)
     data = out["data"]
     pr = data["repository"]["pullRequest"]
     pr["default"] = data["repository"]["defaultBranchRef"]["name"]
