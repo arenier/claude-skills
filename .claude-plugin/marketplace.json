@@ -9,7 +9,7 @@
     {
       "name": "adri-plugin",
       "source": "./adri-plugin",
-      "description": "Cycle de vie d'une pull request : ouvrir (create-pr), relire (pr-review), traiter la review (pr-review-triage).",
+      "description": "Cycle de vie d'une pull request : ouvrir (create-pr), relire (pr-review), traiter la review (pr-review-triage), emmener jusqu'au merge (babysit-prs).",
       "license": "MIT",
       "keywords": ["pull-request", "review", "git", "github"],
       "category": "workflow"
